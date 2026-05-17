@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Giornale Sfogliabile PDF</title>
+    
+    <!-- PDF.js da CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    
+    <!-- StPageFlip (Libreria per l'effetto sfogliamento) da CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.min.js"></script>
+
+    <style>
+        :root {
+            --bg-color: #1a1a1a;
+            --container-bg: #262626;
+            --accent-color: #00adb5;
+            --text-color: #eeeeee;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        header {
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        header h1 {
+            font-size: 1.8rem;
+            font-weight: 400;
+            letter-spacing: 1px;
+        }
+
+        /* Contenitore principale del Flipbook */
+        .flipbook-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 900px;
+            height: 600px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #flipbook {
+            box-shadow: 0 12px 30px rgba(0,0,0,0.5);
+            background: var(--container-bg);
+            opacity: 0; /* Nasconde finché non è caricato tutto */
+            transition: opacity 0.5s ease;
+        }
+
+        #flipbook.ready {
+            opacity: 1;
+        }
+
+        /* Stile delle singole pagine */
+        .page {
+            background-color: white;
+            overflow: hidden;
+            box-shadow: inset 3px 0 20px rgba(0,0,0,0.1);
+        }
+
+        .page-content {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        /* Controlli di navigazione inferiori */
+        .controls {
+            margin-top: 25px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        button {
+            background-color: var(--container-bg);
+            color: var(--text-color);
+            border: 1px solid #444;
+            padding: 10px 20px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: all 0.2s ease;
+        }
+
+        button:hover {
+            background-color: var(--accent-color);
+            border-color: var(--accent-color);
+            color: #fff;
+        }
+
+        #page-info {
+            font-size: 0.9rem;
+            color: #888;
+        }
+
+        /* Schermata di caricamento */
+        .loader {
+            position: absolute;
+            font-size: 1.2rem;
+            color: var(--accent-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid rgba(255,255,255,0.1);
+            border-top-color: var(--accent-color);
+            border-radius: 50%;
+            animation: spin 1s infinite linear;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Giornale Digitale</h1>
+    </header>
+
+    <div class="flipbook-wrapper">
+        <!-- Loader iniziale -->
+        <div class="loader" id="loader">
+            <div class="spinner"></div>
+            <p>Generazione pagine in corso...</p>
+        </div>
+
+        <!-- Elemento contenitore del libro -->
+        <div id="flipbook"></div>
+    </div>
+
+    <!-- Controlli di navigazione -->
+    <div class="controls">
+        <button id="btn-prev">Precedente</button>
+        <span id="page-info">Pagina: 0 / 0</span>
+        <button id="btn-next">Successiva</button>
+    </div>
+
+    <script>
+        // Configura il percorso del worker di PDF.js per le performance
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        const pdfUrl = 'file.pdf'; // Il file nella tua root
+        const flipbookContainer = document.getElementById('flipbook');
+        let pageFlip = null;
+
+        async function initFlipbook() {
+            try {
+                // 1. Carica il documento PDF
+                const pdf = await pdfjsLib.getDocument(pdfUrl).promise;
+                const totalPages = pdf.numPages;
+
+                // Spazio temporaneo per accumulare i div delle pagine nell'ordine corretto
+                const pagesPromises = [];
+
+                for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+                    pagesPromises.push(renderPageToDiv(pdf, pageNum));
+                }
+
+                // Attendi che tutte le pagine siano renderizzate come canvas HTML
+                const pagesDivs = await Promise.all(pagesPromises);
+                
+                // Inserisci le pagine nel DOM
+                pagesDivs.forEach(div => flipbookContainer.appendChild(div));
+
+                // 2. Inizializza la libreria StPageFlip
+                pageFlip = new St.PageFlip(flipbookContainer, {
+                    width: 450, // Larghezza singola pagina
+                    height: 600, // Altezza singola pagina
+                    size: "stretch",
+                    minWidth: 300,
+                    maxWidth: 1000,
+                    minHeight: 400,
+                    maxHeight: 1200,
+                    drawShadow: true,
+                    showCover: true, // La prima pagina viene trattata come copertina singola
+                    usePortrait: true // Permette la visualizzazione a pagina singola sui display stretti
+                });
+
+                // Carica i nodi nel flipbook
+                pageFlip.loadFromHTML(document.querySelectorAll('.page'));
+
+                // Nascondi il loader e mostra il giornale
+                document.getElementById('loader').style.display = 'none';
+                flipbookContainer.classList.add('ready');
+
+                // Aggiorna i contatori delle pagine all'avvio e al cambio pagina
+                updatePageCounter(pageFlip.getCurrentPageIndex(), totalPages);
+                
+                pageFlip.on('flip', (e) => {
+                    updatePageCounter(e.data, totalPages);
+                });
+
+                // 3. Gestione dei Bottoni
+                document.getElementById('btn-prev').addEventListener('click', () => {
+                    pageFlip.flipPrev();
+                });
+                document.getElementById('btn-next').addEventListener('click', () => {
+                    pageFlip.flipNext();
+                });
+
+            } catch (error) {
+                console.error("Errore durante il caricamento del PDF/Flipbook:", error);
+                document.getElementById('loader').innerHTML = "<p style='color: red;'>Impossibile caricare il PDF. Verifica che il file 'file.pdf' sia presente nella root.</p>";
+            }
+        }
+
+        // Funzione asincrona che trasforma una pagina PDF in un elemento HTML generato via Canvas
+        async function renderPageToDiv(pdf, pageNum) {
+            const page = await pdf.getPage(pageNum);
+            
+            // Impostiamo una risoluzione alta per evitare testi sgranati (moltiplicatore 2)
+            const viewport = page.getViewport({ scale: 2 }); 
+
+            const pageDiv = document.createElement('div');
+            pageDiv.className = 'page';
+            
+            const contentDiv = document.createElement('div');
+            contentDiv.className = 'page-content';
+
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            canvas.height = viewport.height;
+            canvas.width = viewport.width;
+
+            const renderContext = {
+                canvasContext: context,
+                viewport: viewport
+            };
+
+            await page.render(renderContext).promise;
+            
+            contentDiv.appendChild(canvas);
+            pageDiv.appendChild(contentDiv);
+            
+            return pageDiv;
+        }
+
+        function updatePageCounter(currentIndex, total) {
+            // Nota: L'indice parte da 0. Se mostra due pagine affiancate, gestisce la visualizzazione.
+            document.getElementById('page-info').innerText = `Pagina: ${currentIndex + 1} di ${total}`;
+        }
+
+        // Avvia il processo al caricamento della pagina
+        window.addEventListener('DOMContentLoaded', initFlipbook);
+    </script>
+</body>
+</html>
