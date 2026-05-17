@@ -185,6 +185,249 @@
                 const pdf = await pdfjsLib.getDocument(pdfUrl).promise;
                 const totalPages = pdf.numPages;
 
+<!DOCTYPE html>
+<html lang="it" class="h-full bg-slate-950 text-slate-100 selection:bg-teal-500/30 selection:text-teal-200">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edicola Digitale Premium</title>
+    
+    <!-- Tailwind CSS v4 (Versione modernissima via CDN ufficiale) -->
+    <script src="https://unpkg.com/@tailwindcss/browser@4"></script>
+    
+    <!-- PDF.js di Mozilla (Ultima release stabile 4.x con architettura moderna) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.3.136/pdf.min.mjs" type="module"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.3.136/pdf_viewer.min.css">
+
+    <style>
+        /* Ottimizzazione scorrimento e rendering per GPU */
+        .magazine-canvas {
+            backface-visibility: hidden;
+            transform: translateZ(0);
+        }
+    </style>
+</head>
+<body class="h-full flex flex-col antialiased font-sans">
+
+    <!-- Header Moderno (Stile Apple / Minimal SaaS) -->
+    <header class="w-full border-b border-slate-800/60 bg-slate-900/50 backdrop-blur-md sticky top-0 z-50 px-6 py-4 flex justify-between items-center">
+        <div class="flex items-center gap-3">
+            <div class="h-3 w-3 rounded-full bg-teal-400 animate-pulse"></div>
+            <h1 class="text-sm font-semibold tracking-wider uppercase text-slate-300">Digital Journal Viewer</h1>
+        </div>
+        <!-- Nome File Dinamico -->
+        <span id="file-name" class="text-xs bg-slate-800 text-slate-400 px-3 py-1.5 rounded-md font-mono border border-slate-700/50">file.pdf</span>
+    </header>
+
+    <!-- Area Principale (Layout Centrale) -->
+    <main class="flex-1 flex flex-col justify-center items-center p-4 md:p-8 relative overflow-hidden">
+        
+        <!-- Sfondo con sfumatura d'atmosfera -->
+        <div class="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(20,184,166,0.05),transparent_70%)] pointer-events-none"></div>
+
+        <!-- Loader di ultima generazione -->
+        <div id="loader" class="flex flex-col items-center gap-4 transition-all duration-500 z-10">
+            <div class="relative w-12 h-12">
+                <div class="absolute inset-0 rounded-full border-2 border-teal-500/20"></div>
+                <div class="absolute inset-0 rounded-full border-2 border-t-teal-400 animate-spin"></div>
+            </div>
+            <p class="text-sm font-medium text-slate-400 tracking-wide">Elaborazione e ottimizzazione pagine...</p>
+        </div>
+
+        <!-- Contenitore Giornale Estensibile -->
+        <div id="magazine-viewport" class="hidden w-full max-w-4xl flex justify-center items-center transition-all duration-700 scale-95 opacity-0">
+            <div class="relative bg-white rounded-xl shadow-[0_25px_60px_-15px_rgba(0,0,0,0.8)] overflow-hidden border border-slate-800/40 group">
+                
+                <!-- Canvas dove viene iniettata la pagina del PDF -->
+                <div id="canvas-container" class="relative min-w-[320px] min-h-[450px] bg-white flex items-center justify-center">
+                    <canvas id="pdf-canvas" class="magazine-canvas max-w-full max-h-[75vh] block object-contain"></canvas>
+                </div>
+
+                <!-- Ombreggiatura interna centrale (Simula la piega della rivista) -->
+                <div class="absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-black/[0.04] to-transparent pointer-events-none"></div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Barra di Controllo Inferiore Sospesa (Stile Dock) -->
+    <footer class="w-full py-6 px-4 flex justify-center sticky bottom-0 z-50">
+        <div class="bg-slate-900/80 backdrop-blur-xl border border-slate-800/80 px-6 py-3 rounded-2xl shadow-2xl flex items-center gap-6">
+            
+            <!-- Bottone Indietro -->
+            <button id="prev-btn" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400 transition-all cursor-pointer">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-5 h-5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
+                </svg>
+            </button>
+
+            <!-- Indicatore Pagina -->
+            <div class="flex items-center gap-1.5 font-medium text-sm">
+                <span id="current-page" class="text-teal-400 font-semibold bg-teal-500/10 px-2.5 py-1 rounded-md">0</span>
+                <span class="text-slate-600">/</span>
+                <span id="total-pages" class="text-slate-400 px-1">0</span>
+            </div>
+
+            <!-- Bottone Avanti -->
+            <button id="next-btn" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400 transition-all cursor-pointer">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-5 h-5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+                </svg>
+            </button>
+        </div>
+    </footer>
+
+    <!-- Logica di Inizializzazione PDF Modernissima -->
+    <script type="module">
+        // Importiamo l'oggetto globale dalla libreria caricata come modulo ESM
+        import * as pdfjsLib from 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.3.136/pdf.min.mjs';
+        
+        // Specifichiamo il worker corretto accoppiato alla versione 4.x
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.3.136/pdf.worker.min.mjs';
+
+        const url = './file.pdf'; // Percorso relativo pulito
+        let pdfDoc = null,
+            pageNum = 1,
+            pageIsRendering = false,
+            pageNumPending = null;
+
+        const scale = 2, // Moltiplicatore di nitidezza (Retina/4K ready)
+              canvas = document.getElementById('pdf-canvas'),
+              ctx = canvas.getContext('2d', { alpha: false }); // Ottimizzazione performance 2D
+
+        // Funzione di rendering di una pagina specifica
+        async function renderPage(num) {
+            pageIsRendering = true;
+            
+            // Recupera la pagina dal documento
+            const page = await pdfDoc.getPage(num);
+            
+            // Calcola il viewport corretto mantenendo le proporzioni
+            const viewport = page.getViewport({ scale: scale });
+            canvas.height = viewport.height;
+            canvas.width = viewport.width;
+
+            // Forza il CSS a scalare dinamicamente per rimanere fluido sul responsive
+            canvas.style.width = '100%';
+            canvas.style.height = '100%';
+
+            const renderContext = {
+                canvasContext: ctx,
+                viewport: viewport,
+                intent: 'display'
+            };
+
+            // Esegue il rendering effettivo sul canvas
+            const renderTask = page.render(renderContext);
+            
+            try {
+                await renderTask.promise;
+                pageIsRendering = false;
+
+                if (pageNumPending !== null) {
+                    renderPage(pageNumPending);
+                    pageNumPending = null;
+                }
+            } catch (err) {
+                console.error("Errore durante il rendering della pagina:", err);
+            }
+
+            // Aggiorna l'interfaccia utente
+            document.getElementById('current-page').textContent = num;
+            updateButtonStates();
+        }
+
+        // Accoda una richiesta di rendering (previene glitch se si clicca troppo veloce)
+        function queueRenderPage(num) {
+            if (pageIsRendering) {
+                pageNumPending = num;
+            } else {
+                renderPage(num);
+            }
+        }
+
+        // Navigazione
+        function showPrevPage() {
+            if (pageNum <= 1) return;
+            pageNum--;
+            queueRenderPage(pageNum);
+        }
+
+        function showNextPage() {
+            if (pageNum >= pdfDoc.numPages) return;
+            pageNum++;
+            queueRenderPage(pageNum);
+        }
+
+        function updateButtonStates() {
+            document.getElementById('prev-btn').disabled = pageNum <= 1;
+            document.getElementById('next-btn').disabled = pageNum >= pdfDoc.numPages;
+        }
+
+        // Avvio dell'applicazione
+        async function init() {
+            try {
+                // Caricamento asincrono del PDF con gestione dell'errore robusta
+                pdfDoc = await pdfjsLib.getDocument({
+                    url: url,
+                    // Parametri per mitigare problemi di CORS locali se presenti
+                    disableFontFace: false,
+                    isEvalSupported: true
+                }).promise;
+
+                document.getElementById('total-pages').textContent = pdfDoc.numPages;
+                
+                // Nascondi loader e mostra il viewport con transizione Tailwind
+                const loader = document.getElementById('loader');
+                const viewport = document.getElementById('magazine-viewport');
+                
+                loader.classList.add('opacity-0', 'scale-90');
+                setTimeout(() => {
+                    loader.style.display = 'none';
+                    viewport.classList.remove('hidden');
+                    // Trigger per l'animazione d'ingresso fluida
+                    setTimeout(() => {
+                        viewport.classList.remove('scale-95', 'opacity-0');
+                    }, 50);
+                }, 500);
+
+                // Esegui il primo rendering della copertina
+                renderPage(pageNum);
+
+            } catch (error) {
+                console.error('Errore fatale nel caricamento del file PDF:', error);
+                
+                // Fallback UI elegante in caso di blocco CORS o file mancante
+                const loader = document.getElementById('loader');
+                loader.innerHTML = `
+                    <div class="bg-red-500/10 border border-red-500/30 p-6 rounded-2xl text-center max-w-md backdrop-blur-sm">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-8 h-8 text-red-400 mx-auto mb-3">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+                        </svg>
+                        <h3 class="text-sm font-semibold text-red-400 uppercase tracking-wider mb-1">Errore di Caricamento</h3>
+                        <p class="text-xs text-slate-400 leading-relaxed">
+                            Assicurati che il file si chiami esattamente <code class="text-red-300 font-mono">file.pdf</code>, che sia nella stessa cartella di <code class="text-slate-200">index.html</code> e di aver avviato un <b>Server Locale</b> (es. Live Server di VS Code) per superare i blocchi di sicurezza dei browser moderni.
+                        </p>
+                    </div>
+                `;
+            }
+        }
+
+        // Event Listeners dei controlli
+        document.getElementById('prev-btn').addEventListener('click', showPrevPage);
+        document.getElementById('next-btn').addEventListener('click', showNextPage);
+        
+        // Supporto per le frecce della tastiera (UX da rivista pro)
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft') showPrevPage();
+            if (e.key === 'ArrowRight') showNextPage();
+        });
+
+        // Inizializza l'applicazione
+        init();
+    </script>
+</body>
+</html>
+
                 // Spazio temporaneo per accumulare i div delle pagine nell'ordine corretto
                 const pagesPromises = [];
 
@@ -223,31 +466,7 @@
                 updatePageCounter(pageFlip.getCurrentPageIndex(), totalPages);
                 
                 pageFlip.on('flip', (e) => {
-                    updatePageCounter(e.data, totalPages);
-                });
-
-                // 3. Gestione dei Bottoni
-                document.getElementById('btn-prev').addEventListener('click', () => {
-                    pageFlip.flipPrev();
-                });
-                document.getElementById('btn-next').addEventListener('click', () => {
-                    pageFlip.flipNext();
-                });
-
-            } catch (error) {
-                console.error("Errore durante il caricamento del PDF/Flipbook:", error);
-                document.getElementById('loader').innerHTML = "<p style='color: red;'>Impossibile caricare il PDF. Verifica che il file 'file.pdf' sia presente nella root.</p>";
-            }
-        }
-
-        // Funzione asincrona che trasforma una pagina PDF in un elemento HTML generato via Canvas
-        async function renderPageToDiv(pdf, pageNum) {
-            const page = await pdf.getPage(pageNum);
-            
-            // Impostiamo una risoluzione alta per evitare testi sgranati (moltiplicatore 2)
-            const viewport = page.getViewport({ scale: 2 }); 
-
-            const pageDiv = document.createElement('div');
+           const pageDiv = document.createElement('div');
             pageDiv.className = 'page';
             
             const contentDiv = document.createElement('div');
