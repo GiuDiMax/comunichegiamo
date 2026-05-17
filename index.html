@@ -3,227 +3,198 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Journal Viewer - Shadcn Style</title>
+    <title>Journal Viewer - Shadcn</title>
     
     <!-- Tailwind CSS v4 CDN -->
     <script src="https://unpkg.com/@tailwindcss/browser@4"></script>
     
-    <!-- PDF.js - Versione Globale Standard (Massima compatibilità, zero errori di importazione) -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <!-- PDF.js v2.16.105: La versione in assoluto più stabile per integrazioni script dirette -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
 
-    <!-- Font Geist o Inter per lo stile Shadcn -->
+    <!-- Font Geist per l'estetica minimale di Shadcn -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
 
     <style>
-        body {
-            font-family: 'Geist', sans-serif;
-        }
-        /* Rimozione della scrollbar per un look minimale */
-        ::-webkit-scrollbar {
-            width: 6px;
-            height: 6px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #09090b;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #27272a;
-            border-radius: 3px;
-        }
+        body { font-family: 'Geist', sans-serif; }
     </style>
 </head>
 <body class="h-screen w-screen bg-zinc-950 text-zinc-50 flex flex-col antialiased overflow-hidden">
 
-    <!-- Top Navigation Bar (Stile Shadcn Header) -->
-    <header class="h-14 border-b border-zinc-800 bg-zinc-950 px-4 flex items-center justify-between shrink-0">
+    <!-- Top Navigation Bar (Shadcn Header) -->
+    <header class="h-14 border-b border-zinc-800 bg-zinc-950 px-6 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2.5">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4 text-zinc-400">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25" />
             </svg>
             <span class="text-sm font-medium tracking-tight text-zinc-200">Edicola Digitale</span>
-            <span class="text-xs text-zinc-500 font-mono bg-zinc-900 border border-zinc-800 px-2 py-0.5 rounded">file.pdf</span>
+            <span class="text-xs text-zinc-500 font-mono bg-zinc-900 border border-zinc-800 px-2 py-0.5 rounded">/file.pdf</span>
         </div>
-
-        <!-- Controlli di Zoom e Vista veloci -->
         <div class="flex items-center gap-2">
-            <div class="text-xs text-zinc-400 font-medium bg-zinc-900/50 border border-zinc-800/80 px-3 py-1 rounded-md shadow-sm">
-                Risoluzione HD Attiva
+            <div id="status-badge" class="text-xs text-zinc-400 font-medium bg-zinc-900 border border-zinc-800 px-3 py-1 rounded-md shadow-sm">
+                In caricamento...
             </div>
         </div>
     </header>
 
     <!-- Main Workspace -->
-    <main class="flex-1 relative flex items-center justify-center p-4 md:p-6 bg-zinc-900/20 overflow-y-auto">
+    <main class="flex-1 relative flex items-center justify-center p-4 md:p-6 bg-zinc-900/10 overflow-y-auto">
         
-        <!-- Loading State (Shadcn Skeleton/Spinner) -->
+        <!-- Loading Screen -->
         <div id="loading-screen" class="flex flex-col items-center gap-3 transition-opacity duration-300">
-            <div class="h-6 w-6 animate-spin rounded-full border-2 border-zinc-700 border-t-zinc-200"></div>
-            <p class="text-xs text-zinc-400 font-medium">Inizializzazione documento in corso...</p>
+            <div class="h-5 w-5 animate-spin rounded-full border-2 border-zinc-750 border-t-zinc-200"></div>
+            <p class="text-xs text-zinc-400 font-medium">Inizializzazione core grafico...</p>
         </div>
 
-        <!-- Errore Fallback UI -->
-        <div id="error-screen" class="hidden max-w-md border border-red-900/30 bg-red-950/10 p-5 rounded-lg text-center backdrop-blur-sm">
-            <h3 class="text-xs font-semibold text-red-400 uppercase tracking-wider mb-2">Errore di lettura locale</h3>
+        <!-- Error Fallback -->
+        <div id="error-screen" class="hidden max-w-md border border-red-900/30 bg-red-950/10 p-6 rounded-xl text-center backdrop-blur-sm">
+            <h3 class="text-xs font-semibold text-red-400 uppercase tracking-wider mb-2">Errore del Visualizzatore</h3>
             <p class="text-sm text-zinc-400 leading-relaxed">
-                Il browser blocca l'accesso ai file locali se aperti direttamente dal Finder/Esplora Risorse.<br>
-                <span class="text-xs text-zinc-500 mt-2 block">Avvia un server locale (es. Estensione <b>Live Server</b> di VS Code o esegui <code class="bg-zinc-900 px-1 py-0.5 rounded text-zinc-300">python -m http.server</code>).</span>
+                Impossibile accedere al file su <code class="bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded">/file.pdf</code>.<br>
+                <span class="text-xs text-zinc-500 mt-2 block">Verifica che il file sia effettivamente presente nella root pubblica del tuo web server.</span>
             </p>
         </div>
 
-        <!-- Document Canvas Container (Stile Card di Shadcn) -->
-        <div id="viewer-card" class="hidden opacity-0 scale-98 transition-all duration-300 w-full max-w-3xl border border-zinc-800 bg-zinc-900/30 rounded-xl shadow-2xl overflow-hidden backdrop-blur-sm">
-            <div class="relative w-full flex items-center justify-center bg-white p-2">
-                <canvas id="pdf-render-canvas" class="max-w-full max-h-[72vh] block object-contain shadow-sm rounded-md"></canvas>
+        <!-- Document Canvas Container (Shadcn Card) -->
+        <div id="viewer-card" class="hidden opacity-0 scale-98 transition-all duration-300 w-full max-w-3xl border border-zinc-800 bg-zinc-900/20 rounded-xl shadow-2xl overflow-hidden backdrop-blur-sm p-2">
+            <div class="relative w-full flex items-center justify-center bg-white rounded-lg p-1">
+                <canvas id="pdf-render-canvas" class="max-w-full max-h-[70vh] block object-contain shadow-sm rounded-md"></canvas>
             </div>
         </div>
     </main>
 
-    <!-- Bottom Action Dock (Stile Shadcn Floating Pagination) -->
+    <!-- Bottom Action Dock (Shadcn Pagination) -->
     <footer class="h-16 border-t border-zinc-800 bg-zinc-950 flex items-center justify-center px-4 shrink-0">
-        <div class="flex items-center gap-4 bg-zinc-900 border border-zinc-800 rounded-lg p-1.5 shadow-lg">
+        <div class="flex items-center gap-4 bg-zinc-900 border border-zinc-800 rounded-xl p-1.5 shadow-lg">
             
-            <!-- Bottone Precedente -->
-            <button id="prev-page-btn" class="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors h-8 w-8 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-50 disabled:opacity-20 disabled:hover:bg-transparent cursor-pointer">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
+            <button id="prev-page-btn" class="inline-flex items-center justify-center rounded-lg text-sm font-medium transition-colors h-8 w-8 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-50 disabled:opacity-20 disabled:hover:bg-transparent cursor-pointer" disabled>
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
                 </svg>
             </button>
 
-            <!-- Indicatore di Pagina Corrente -->
             <div class="flex items-center gap-1.5 text-xs font-medium px-1 select-none">
                 <span id="page-current" class="text-zinc-100 bg-zinc-800 px-2 py-0.5 rounded border border-zinc-700 min-w-[20px] text-center font-mono">0</span>
                 <span class="text-zinc-600">di</span>
                 <span id="page-total" class="text-zinc-400 font-mono">0</span>
             </div>
 
-            <!-- Bottone Successiva -->
-            <button id="next-page-btn" class="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors h-8 w-8 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-50 disabled:opacity-20 disabled:hover:bg-transparent cursor-pointer">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
+            <button id="next-page-btn" class="inline-flex items-center justify-center rounded-lg text-sm font-medium transition-colors h-8 w-8 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-50 disabled:opacity-20 disabled:hover:bg-transparent cursor-pointer" disabled>
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
                 </svg>
             </button>
         </div>
     </footer>
 
-    <!-- Logica di Inizializzazione PDF -->
     <script>
-        // Mappatura globale di PDF.js senza moduli
+        // Disattiviamo esplicitamente il worker esterno per evitare disallineamenti di versione in CDN.
+        // Questo costringe la libreria a fare il parsing del PDF in-thread in modo sincrono e sicuro.
         const pdfjsLib = window['pdfjs-dist/build/pdf'];
-        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        pdfjsLib.GlobalWorkerOptions.workerSrc = ''; 
 
-        const pdfPath = './file.pdf';
-        let pdfDocumentInstance = null;
-        let activePageNumber = 1;
-        let isCurrentlyRendering = false;
-        let pendingRenderPageNumber = null;
+        const pdfPath = '/file.pdf'; // Percorso assoluto richiesto
+        let pdfDoc = null;
+        let currentPageNum = 1;
+        let isRendering = false;
 
-        const canvasElement = document.getElementById('pdf-render-canvas');
-        const canvasContext = canvasElement.getContext('2d', { alpha: false });
-        const renderScaleMultiplier = 1.75; // Nitidezza elevata ma bilanciata sui consumi di memoria
+        const canvas = document.getElementById('pdf-render-canvas');
+        const ctx = canvas.getContext('2d');
 
-        async function renderDocumentPage(targetPageNumber) {
-            isCurrentlyRendering = true;
-            
+        async function renderPage(num) {
+            if (isRendering) return;
+            isRendering = true;
+
             try {
-                const pageInstance = await pdfDocumentInstance.getPage(targetPageNumber);
-                const pageViewport = pageInstance.getViewport({ scale: renderScaleMultiplier });
+                const page = await pdfDoc.getPage(num);
                 
-                canvasElement.height = pageViewport.height;
-                canvasElement.width = pageViewport.width;
+                // Bilanciamento ideale tra definizione e performance (1.5x)
+                const viewport = page.getViewport({ scale: 1.5 });
+                
+                canvas.height = viewport.height;
+                canvas.width = viewport.width;
 
-                const renderConfiguration = {
-                    canvasContext: canvasContext,
-                    viewport: pageViewport
+                const renderContext = {
+                    canvasContext: ctx,
+                    viewport: viewport
                 };
 
-                await pageInstance.render(renderConfiguration).promise;
-                isCurrentlyRendering = false;
+                await page.render(renderContext).promise;
+                isRendering = false;
 
-                // Gestione di input veloci (code di rendering pendenti)
-                if (pendingRenderPageNumber !== null) {
-                    renderDocumentPage(pendingRenderPageNumber);
-                    pendingRenderPageNumber = null;
-                }
-            } catch (renderError) {
-                console.error("Errore di rendering della pagina:", renderError);
-                isCurrentlyRendering = false;
-            }
+                // Aggiorna contatori UI
+                document.getElementById('page-current').textContent = num;
+                document.getElementById('prev-page-btn').disabled = (num <= 1);
+                document.getElementById('next-page-btn').disabled = (num >= pdfDoc.numPages);
 
-            // Aggiornamento dell'interfaccia UI di controllo
-            document.getElementById('page-current').textContent = targetPageNumber;
-            updateInterfaceControls();
-        }
-
-        function requestPageChange(targetPageNumber) {
-            if (isCurrentlyRendering) {
-                pendingRenderPageNumber = targetPageNumber;
-            } else {
-                renderDocumentPage(targetPageNumber);
+            } catch (error) {
+                console.error("Errore durante il rendering della pagina:", error);
+                isRendering = false;
             }
         }
 
-        function handlePreviousPageAction() {
-            if (activePageNumber <= 1) return;
-            activePageNumber--;
-            requestPageChange(activePageNumber);
-        }
-
-        function handleNextPageAction() {
-            if (activePageNumber >= pdfDocumentInstance.numPages) return;
-            activePageNumber++;
-            requestPageChange(activePageNumber);
-        }
-
-        function updateInterfaceControls() {
-            document.getElementById('prev-page-btn').disabled = (activePageNumber <= 1);
-            document.getElementById('next-page-btn').disabled = (activePageNumber >= pdfDocumentInstance.numPages);
-        }
-
-        async function initializeApplication() {
+        async function init() {
             const loadingScreen = document.getElementById('loading-screen');
             const errorScreen = document.getElementById('error-screen');
             const viewerCard = document.getElementById('viewer-card');
+            const statusBadge = document.getElementById('status-badge');
 
             try {
-                // Caricamento del file PDF nativo
-                pdfDocumentInstance = await pdfjsLib.getDocument(pdfPath).promise;
+                // Caricamento del documento
+                pdfDoc = await pdfjsLib.getDocument(pdfPath).promise;
                 
-                document.getElementById('page-total').textContent = pdfDocumentInstance.numPages;
+                document.getElementById('page-total').textContent = pdfDoc.numPages;
+                statusBadge.textContent = "Pronto";
+                statusBadge.classList.replace('text-zinc-400', 'text-emerald-400');
 
-                // Nascondi caricamento e mostra il visualizzatore con transizione
+                // Transizione UI fluida
                 loadingScreen.classList.add('opacity-0');
                 setTimeout(() => {
                     loadingScreen.style.display = 'none';
                     viewerCard.classList.remove('hidden');
                     setTimeout(() => {
                         viewerCard.classList.remove('opacity-0', 'scale-98');
-                    }, 50);
+                    }, 30);
                 }, 300);
 
-                // Carica la prima pagina
-                renderDocumentPage(activePageNumber);
+                // Renderizza la prima pagina
+                renderPage(currentPageNum);
 
-            } catch (appInitializationError) {
-                console.error("Errore nell'avvio dell'applicazione:", appInitializationError);
+            } catch (err) {
+                console.error("Errore fatale nell'inizializzazione del PDF:", err);
                 loadingScreen.style.display = 'none';
                 errorScreen.classList.remove('hidden');
+                statusBadge.textContent = "Errore";
+                statusBadge.classList.replace('text-zinc-400', 'text-red-400');
             }
         }
 
-        // Listener per i controlli interattivi
-        document.getElementById('prev-page-btn').addEventListener('click', handlePreviousPageAction);
-        document.getElementById('next-page-btn').addEventListener('click', handleNextPageAction);
-
-        // Navigazione avanzata tramite tastiera (Frecce direzionali)
-        window.addEventListener('keydown', (keyboardEvent) => {
-            if (keyboardEvent.key === 'ArrowLeft') handlePreviousPageAction();
-            if (keyboardEvent.key === 'ArrowRight') handleNextPageAction();
+        // Eventi Navigazione
+        document.getElementById('prev-page-btn').addEventListener('click', () => {
+            if (currentPageNum <= 1) return;
+            currentPageNum--;
+            renderPage(currentPageNum);
         });
 
-        // Esegui al caricamento del DOM
-        window.addEventListener('DOMContentLoaded', initializeApplication);
+        document.getElementById('next-page-btn').addEventListener('click', () => {
+            if (currentPageNum >= pdfDoc.numPages) return;
+            currentPageNum++;
+            renderPage(currentPageNum);
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' && currentPageNum > 1) {
+                currentPageNum--;
+                renderPage(currentPageNum);
+            }
+            if (e.key === 'ArrowRight' && pdfDoc && currentPageNum < pdfDoc.numPages) {
+                currentPageNum++;
+                renderPage(currentPageNum);
+            }
+        });
+
+        window.addEventListener('DOMContentLoaded', init);
     </script>
 </body>
 </html>
